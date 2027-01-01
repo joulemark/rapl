@@ -1,0 +1,314 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://joulemark.dev/schemas/result/0.1.0",
+  "title": "Joulemark measurement result",
+  "description": "One successful measurement. Every field is required: if a value cannot be captured, the measurement is invalid.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "key",
+    "machine",
+    "sources",
+    "idle",
+    "reference",
+    "runs"
+  ],
+  "properties": {
+    "schema": {
+      "const": "0.1.0"
+    },
+    "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "taskVersion",
+        "language",
+        "variant",
+        "toolchainVersion",
+        "imageDigest",
+        "size",
+        "profile",
+        "raplVersion",
+        "machineId"
+      ],
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,127}$"
+        },
+        "taskVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.+-]+)?$"
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,127}$"
+        },
+        "variant": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,127}$"
+        },
+        "toolchainVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "imageDigest": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 71,
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "size": {
+          "enum": [
+            "S",
+            "M",
+            "L"
+          ]
+        },
+        "profile": {
+          "enum": [
+            "cold-single",
+            "cold-multi",
+            "steady-single",
+            "steady-multi"
+          ]
+        },
+        "raplVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.+-]+)?$"
+        },
+        "machineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9][a-z0-9.-]{0,127}$"
+        }
+      }
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cpuModel",
+        "microcode",
+        "kernel"
+      ],
+      "properties": {
+        "cpuModel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "microcode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "kernel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "languageCommit",
+        "pipelines",
+        "samples"
+      ],
+      "properties": {
+        "languageCommit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "pipelines": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.+-]+)?$"
+        },
+        "samples": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.+-]+)?$"
+        }
+      }
+    },
+    "idle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "energyUj",
+        "durationNs"
+      ],
+      "properties": {
+        "energyUj": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "CPU package"
+        },
+        "durationNs": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "before",
+        "after"
+      ],
+      "properties": {
+        "before": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "energyUj",
+            "durationNs"
+          ],
+          "properties": {
+            "energyUj": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "CPU package"
+            },
+            "durationNs": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "after": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "energyUj",
+            "durationNs"
+          ],
+          "properties": {
+            "energyUj": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "CPU package"
+            },
+            "durationNs": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order",
+          "startedAt",
+          "energyUj",
+          "durationNs",
+          "cpuTimeUs",
+          "cpuUtilization",
+          "memoryPeakBytes",
+          "memoryAverageBytes",
+          "cacheMisses",
+          "temperatureMilliC",
+          "frequencyKHz"
+        ],
+        "properties": {
+          "order": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Position in the randomized order"
+          },
+          "startedAt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "format": "date-time"
+          },
+          "energyUj": {
+            "type": "object",
+            "description": "Energy per RAPL domain in microjoules; scope: CPU package",
+            "minProperties": 1,
+            "maxProperties": 16,
+            "required": [
+              "package-0"
+            ],
+            "propertyNames": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "durationNs": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cpuTimeUs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Scope: measured cgroup"
+          },
+          "cpuUtilization": {
+            "type": "number",
+            "minimum": 0,
+            "description": "CPU time divided by duration; 1.0 is one core"
+          },
+          "memoryPeakBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Scope: measured cgroup"
+          },
+          "memoryAverageBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Scope: measured cgroup"
+          },
+          "cacheMisses": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "temperatureMilliC": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frequencyKHz": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  }
+}

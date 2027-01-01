@@ -3,8 +3,6 @@
   <img src="https://raw.githubusercontent.com/joulemark/.github/main/assets/logo/lockup-horizontal-on-light.svg" alt="Joulemark" width="280">
 </picture>
 
-# rapl
-
 Measurement tool for the energy, CPU usage, and RAM usage of a command or container.
 
 ## Contains

@@ -13,6 +13,7 @@ set -uo pipefail
 umask 022
 
 mode=${1:-user}
+tmp= # never taken from the environment; cleanup removes it
 failures=0
 
 # Run a command with the rights of the user who owns the files it touches.
@@ -65,20 +66,18 @@ else
         exit 0
     fi
 fi
-jq=$repo/.toolchains/jq/jq
-schema=$repo/schemas/result.schema.json
-validator=$repo/tests/validate.jq
-[[ -x $rapl && -x $release && -x $jq ]] || { echo "integration: run 'just install test' first" >&2; exit 1; }
 
 # Only test cgroups; the names do not match the rapl-* of the runs.
 janitor_home=$parent/jm-test-janitor-$$
 launcher=$parent/jm-test-launcher-$$
 
-tmp=${tmp:-}
+# The trap is set before anything can fail or create something that must be removed.
 cleanup() {
-    rm -f -- "${tmp:?}/setuid/rapl" "$tmp/setgid-rapl"
-    rm -rf -- "$tmp"
     local group
+    if [[ -n $tmp ]]; then
+        rm -f -- "$tmp/setuid/rapl" "$tmp/setgid-rapl"
+        rm -rf -- "$tmp"
+    fi
     for group in "$launcher" "$janitor_home"; do
         [[ -d $group ]] || continue
         echo 1 >"$group/cgroup.kill"
@@ -88,9 +87,13 @@ cleanup() {
         done
     done
 }
-[[ $mode == root ]] || tmp=$(mktemp -d "$repo/build/test/tmp.XXXXXX") || exit 1
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
+jq=$repo/.toolchains/jq/jq
+schema=$repo/schemas/result.schema.json
+validator=$repo/tests/validate.jq
+[[ -x $rapl && -x $release && -x $jq ]] || { echo "integration: run 'just install test' first" >&2; exit 1; }
+[[ $mode == root ]] || tmp=$(mktemp -d "$repo/build/test/tmp.XXXXXX") || exit 1
 cd "$tmp" || exit 1
 
 fake=$tmp/root
@@ -134,7 +137,7 @@ reset() {
 # rapl with the fake tree; the caller passes all options. LAUNCH is the command prefix for it.
 launch() {
     LAUNCH=(env ASAN_OPTIONS=detect_leaks=0 RAPL_TEST_ROOT="$fake" RAPL_TEST_CGROUP="$parent"
-        RAPL_TEST_CACHE_MISSES=42)
+        RAPL_TEST_CACHE_MISSES=42 RAPL_TEST_LOCK="$tmp/lock")
     [[ $mode == root ]] || LAUNCH+=(RAPL_TEST_AFFINITY_ONLY=1 RAPL_TEST_JANITOR_CGROUP="$janitor_home")
     LAUNCH+=("$rapl")
 }
@@ -168,6 +171,14 @@ status() { # expected description command...
 value() { as_user "$jq" -e "$1" "$out" >/dev/null; }
 no_result() { as_user test ! -e "$out"; }
 no_cgroup() { ! compgen -G "$parent/rapl-*" >/dev/null; }
+# The janitor holds the lock until it is done.
+idle() {
+    for _ in {1..300}; do
+        flock -n "$tmp/lock" true && return 0
+        sleep 0.01
+    done
+    return 1
+}
 # True also if the mount options cannot be read.
 nosuid() {
     local options
@@ -264,6 +275,7 @@ for signal in TERM KILL; do
     ok "SIG$signal: the command is gone" gone "$user_dir/pid"
     for _ in {1..200}; do no_cgroup && break; sleep 0.01; done
     ok "SIG$signal: the cgroup is removed" no_cgroup
+    ok "SIG$signal: the lock is released" idle
 done
 
 as_user rm -f "$user_dir/pid"
@@ -304,6 +316,7 @@ wait "$rapl_pid" 2>/dev/null
 ok "killing the cgroup of rapl kills the command" gone "$user_dir/pid"
 for _ in {1..200}; do no_cgroup && break; sleep 0.01; done
 ok "the janitor still removes the cgroup" no_cgroup
+ok "the janitor releases the lock" idle
 
 ### Hard deadline: the command stops rapl, so only the janitor can end the run
 reset
@@ -314,6 +327,7 @@ status 137 "deadline" env RAPL_TEST_JANITOR_GRACE_MS=500 "${LAUNCH[@]:1}" --outp
 ok "deadline kills the command" gone "$user_dir/pid"
 for _ in {1..200}; do no_cgroup && break; sleep 0.01; done
 ok "deadline removes the cgroup" no_cgroup
+ok "deadline releases the lock" idle
 ok "deadline leaves no result" no_result
 
 ### Limits
@@ -333,6 +347,38 @@ env RAPL_TEST_PIDS_MAX=3 "${LAUNCH[@]:1}" --output "$out" --order 1 --cores mult
 ok "process limit is named" grep -q 'process limit' "$log/stderr"
 ok "no result beyond the process limit" no_result
 ok "nothing left after the limits" no_cgroup
+
+### One run at a time
+reset
+as_user rm -f "$user_dir/pid"
+launch
+"${LAUNCH[@]}" --output "$out" --order 1 --cores multi -- sh -c 'echo $$ >"$1"; exec sleep 30' sh "$user_dir/pid" \
+    2>/dev/null &
+rapl_pid=$!
+wait_for "$user_dir/pid"
+status 125 "second run" raw --output "$user_dir/second.json" --order 2 --cores multi -- true
+ok "the second run is explained" grep -q 'another run is active' "$log/stderr"
+ok "the second run writes nothing" as_user test ! -e "$user_dir/second.json"
+ok "the first run is still alive" test -e "/proc/$rapl_pid"
+kill -TERM "$rapl_pid"
+wait "$rapl_pid" 2>/dev/null
+ok "the lock is free again" idle
+status 0 "next run" measure -- true
+chmod 0644 "$tmp/lock"
+status 125 "a lock file others can open" measure -- true
+chmod 0600 "$tmp/lock"
+
+### Signals during the setup and the mask of the command
+reset
+launch
+status 143 "signal during the setup" env RAPL_TEST_INTERRUPT_SETUP=1 "${LAUNCH[@]:1}" --output "$out" --order 1 \
+    --cores multi -- sh -c 'echo started'
+ok "the signal is handled, not fatal" grep -q 'interrupted by signal 15' "$log/stderr"
+ok "the command was not started" test ! -s "$log/stdout"
+ok "no result after the signal" no_result
+ok "no cgroup after the signal" no_cgroup
+status 0 "signal mask" measure -- grep '^SigBlk' /proc/self/status
+ok "the command gets the caller's signal mask" test "$(<"$log/stdout")" = "$(grep '^SigBlk' /proc/self/status)"
 
 ### CPU time and memory
 reset

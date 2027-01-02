@@ -9,6 +9,7 @@ Measurement tool for the energy, CPU usage, and RAM usage of a command.
 
 - `rapl`, a static command-line tool written in C ([sources](src))
 - [Result schema](schemas/result.schema.json) (draft) and [its rules](schemas/README.md)
+- [Machine setup](docs/machine.md): installation, limits, and risks
 - Unit, schema, and integration [tests](tests)
 
 ## Does not contain
@@ -23,12 +24,13 @@ Building needs Linux on x86-64, `just` 1.60.0, and `gcc-14` with the static C li
 - `just install` downloads the pinned tools into `.toolchains/`.
 - `just build` builds `build/release/rapl`.
 - `just ci` runs static analysis and the sanitizer tests. Tests that need a cgroup are skipped if none is delegated to the user.
-- `sudo "$(command -v just)" test-root` runs the integration tests as root, after `just ci`. It creates temporary cgroups and may enable the `cpuset` controller.
-- `sudo build/release/rapl --output result.json --order 1 --cores single --cpu 2 -- <command>` measures one run on one logical CPU.
-- `sudo build/release/rapl --output result.json --order 1 --cores multi -- <command>` measures one run without a CPU restriction.
+- `sudo bash tests/integration.sh root` runs the integration tests as root, after `just ci`. It runs the built binaries as root, so review them and the script first.
+- `sudo install -o root -g root -m 0755 build/release/rapl /usr/local/bin/rapl` installs the binary. Never run `build/release/rapl` with `sudo`.
+- `sudo /usr/local/bin/rapl --output result.json --order 1 --cores single --cpu 2 -- <command>` measures one run on one logical CPU.
+- `sudo /usr/local/bin/rapl --output result.json --order 1 --cores multi -- <command>` measures one run without a CPU restriction.
 - `build/release/rapl --help` lists all options and exit codes.
 
-`rapl` opens the counters as root and then runs the command as the user who called `sudo`, without supplementary groups and without a way to gain privileges. The command is started directly, never through a shell.
+`rapl` opens the counters as root and then runs the command as the user who called `sudo`, without supplementary groups or capabilities; set-user-ID programs and file capabilities grant it nothing. Services of the system can still act for it, see [machine setup](docs/machine.md). The command is started directly, never through a shell. Every run has fixed memory, swap, and process limits.
 
 ## Status
 

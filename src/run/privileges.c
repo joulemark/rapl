@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/auxv.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -24,6 +25,11 @@ static bool sudo_id(const char *name, uint64_t *value) {
 }
 
 bool identity_resolve(struct identity *identity) {
+    /* Set by the kernel for set-user-ID, set-group-ID, and file capability executables. */
+    if (getauxval(AT_SECURE) != 0) {
+        warn("setuid, setgid, and file capability installations are not supported; use sudo");
+        return false;
+    }
     uid_t real, effective, saved;
     gid_t real_group, effective_group, saved_group;
     if (getresuid(&real, &effective, &saved) != 0 || getresgid(&real_group, &effective_group, &saved_group) != 0) {
@@ -114,8 +120,10 @@ bool privileges_drop(const struct identity *identity) {
         }
     }
     /*
-     * no_new_privs keeps the command from using sudo or setuid binaries; not dumpable keeps it
-     * from reading the open counters through ptrace or /proc.
+     * no_new_privs: execve grants nothing anymore (set-user-ID, set-group-ID, file capabilities).
+     * It does not stop the command from asking an already privileged service to act for it.
+     * Not dumpable: other processes of this user cannot trace rapl or open its descriptors
+     * through /proc.
      */
     if (!clear_capabilities() || prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) != 0 ||
         prctl(PR_SET_DUMPABLE, 0L, 0L, 0L, 0L) != 0 || !verify(identity)) {

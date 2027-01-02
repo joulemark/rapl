@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://joulemark.dev/schemas/result/0.1.0",
+  "$id": "https://joulemark.dev/schemas/result/0.2.0",
   "title": "Joulemark measurement result",
   "description": "One successful measurement. Every field is required: if a value cannot be captured, the measurement is invalid.",
   "type": "object",
@@ -16,7 +16,7 @@
   ],
   "properties": {
     "schema": {
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "key": {
       "type": "object",
@@ -27,7 +27,7 @@
         "language",
         "variant",
         "toolchainVersion",
-        "imageDigest",
+        "toolchainDigest",
         "size",
         "profile",
         "raplVersion",
@@ -63,11 +63,12 @@
           "minLength": 1,
           "maxLength": 64
         },
-        "imageDigest": {
+        "toolchainDigest": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 71,
-          "pattern": "^sha256:[0-9a-f]{64}$"
+          "minLength": 71,
+          "maxLength": 135,
+          "pattern": "^(sha256:[0-9a-f]{64}|sha512:[0-9a-f]{128})$",
+          "description": "Checksum of the installed toolchain, or the image digest for a toolchain that runs in a container"
         },
         "size": {
           "enum": [
@@ -230,6 +231,8 @@
         "required": [
           "order",
           "startedAt",
+          "cores",
+          "cpus",
           "energyUj",
           "durationNs",
           "cpuTimeUs",
@@ -251,6 +254,24 @@
             "minLength": 1,
             "maxLength": 40,
             "format": "date-time"
+          },
+          "cores": {
+            "enum": [
+              "single",
+              "multi"
+            ]
+          },
+          "cpus": {
+            "type": "array",
+            "description": "Logical CPUs the command was allowed to use when it started; exactly one for single",
+            "minItems": 1,
+            "maxItems": 1024,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            }
           },
           "energyUj": {
             "type": "object",

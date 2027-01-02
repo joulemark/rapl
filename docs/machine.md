@@ -28,10 +28,22 @@ There is one account. `rapl` runs the measured command as the user who called `s
 Work that the command starts through a service of the system is not a child of `rapl`. It is not measured, not limited, not killed at the end of the run, and it can change files of the account, including results. The account therefore has:
 
 - no lingering (`sudo loginctl disable-linger jm-runner`),
-- no user services,
+- no user services: mask its user manager,
 - no `cron` or `at` jobs (list it in `/etc/cron.deny` and `/etc/at.deny`),
 - no `ssh` access (`DenyUsers jm-runner` in the `sshd` configuration),
 - no membership in privileged groups such as `sudo` or `docker`.
+
+Mask the user manager, so that no `systemd --user` runs for the account:
+
+```bash
+sudo systemctl mask "user@$(id -u jm-runner).service"
+```
+
+Run the pipeline (the runner) as a system service with `User=jm-runner`, not as a user service.
+
+### Limits of the account do not cover the command
+
+`rapl` puts the measured command into a new cgroup below the root cgroup. Cgroup settings of the account or of the pipeline service, such as `CPUQuota=`, `MemoryMax=`, or `IPAddressDeny=`, do not apply to the command. Only the limits of the run apply, see below. Restrictions that match the user ID, such as the `nftables` rules with `meta skuid`, still apply.
 
 ## Limits of a run
 
@@ -49,6 +61,7 @@ A hard deadline protects against a stopped `rapl`: 30 seconds after `--timeout`,
 
 ## Changes to the system
 
+- `/run/rapl.lock` (root, mode 0600) allows one active run. A second run fails at once.
 - `--cores single` writes `+cpuset` to `/sys/fs/cgroup/cgroup.subtree_control` if the controller is not enabled there. `rapl` does not revert it. It stays until reboot or until `systemd` rewrites the file.
 - Each run creates the cgroup `/sys/fs/cgroup/rapl-<pid>` and removes it.
 

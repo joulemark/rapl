@@ -1,6 +1,7 @@
 #include "cli.h"
 
 #include "../output/output.h"
+#include "../run/lock.h"
 #include "../run/privileges.h"
 #include "../util/util.h"
 
@@ -76,8 +77,22 @@ static int measure(const struct options *options, const struct identity *identit
         }
     }
     /* Everything that needs root is opened first. */
-    if (!energy_open(&energy) || !machine_read(&machine) || !sensors_open(&sensors, cpu) ||
-        !cgroup_create(&cgroup, cpu, options->run.timeout_ns)) {
+    if (!energy_open(&energy) || !machine_read(&machine) || !sensors_open(&sensors, cpu)) {
+        return EXIT_RAPL;
+    }
+    /* From here on a signal must not end rapl before the run cgroup is cleaned up. */
+    struct run_config config = options->run;
+    sigset_t block;
+    run_signals(&block);
+    if (sigprocmask(SIG_BLOCK, &block, &config.mask) != 0) {
+        warn("cannot block the signals: %s", strerror(errno));
+        return EXIT_RAPL;
+    }
+    if (test_setting("RAPL_TEST_INTERRUPT_SETUP") != NULL) {
+        raise(SIGTERM);
+    }
+    int lock = run_lock();
+    if (lock < 0 || !cgroup_create(&cgroup, cpu, config.timeout_ns, lock)) {
         return EXIT_RAPL;
     }
     if (!perf_open(&perf, cgroup.directory) || !privileges_drop(identity)) {
@@ -91,7 +106,7 @@ static int measure(const struct options *options, const struct identity *identit
         warn("cannot keep rapl off the measured core");
         return EXIT_RAPL;
     }
-    int code = run_measured(&options->run, &cgroup, &energy, &sensors, &perf, &result);
+    int code = run_measured(&config, &cgroup, &energy, &sensors, &perf, &result);
     if (!cgroup_destroy(&cgroup) && code == 0) {
         warn("cannot remove the cgroup");
         code = EXIT_RAPL;

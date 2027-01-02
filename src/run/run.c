@@ -60,9 +60,8 @@ static _Noreturn void report(int fd, int stage, int error) {
     _exit(error == ENOENT ? EXIT_NOT_FOUND : EXIT_NOT_EXECUTABLE);
 }
 
-static _Noreturn void child(const struct run_config *config, const struct cgroup *cgroup, int status, int go,
-                            const sigset_t *mask) {
-    if (sigprocmask(SIG_SETMASK, mask, NULL) != 0 || signal(SIGPIPE, SIG_DFL) == SIG_ERR ||
+static _Noreturn void child(const struct run_config *config, const struct cgroup *cgroup, int status, int go) {
+    if (sigprocmask(SIG_SETMASK, &config->mask, NULL) != 0 || signal(SIGPIPE, SIG_DFL) == SIG_ERR ||
         write(cgroup->procs, "0", 1) != 1) {
         report(status, STAGE_CGROUP, errno);
     }
@@ -305,17 +304,33 @@ static int measure(const struct run_config *config, struct sampler *sampler, con
     return 0;
 }
 
+void run_signals(sigset_t *set) {
+    sigemptyset(set);
+    sigaddset(set, SIGINT);
+    sigaddset(set, SIGTERM);
+    sigaddset(set, SIGHUP);
+    sigaddset(set, SIGQUIT);
+}
+
 int run_measured(const struct run_config *config, const struct cgroup *cgroup, struct energy *energy,
                  struct sensors *sensors, const struct perf *perf, struct run_result *result) {
-    sigset_t block, old;
-    sigemptyset(&block);
-    sigaddset(&block, SIGINT);
-    sigaddset(&block, SIGTERM);
-    sigaddset(&block, SIGHUP);
-    sigaddset(&block, SIGQUIT);
-    if (sigprocmask(SIG_BLOCK, &block, &old) != 0 || signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+    /* The caller has blocked these signals; they are read from the descriptor. */
+    sigset_t block;
+    run_signals(&block);
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
         warn("cannot prepare the signals: %s", strerror(errno));
         return EXIT_RAPL;
+    }
+    /* Do not even start the command if a signal arrived during the setup. */
+    sigset_t pending;
+    if (sigpending(&pending) != 0) {
+        return EXIT_RAPL;
+    }
+    for (int number = 1; number < NSIG; number++) {
+        if (sigismember(&block, number) == 1 && sigismember(&pending, number) == 1) {
+            warn("interrupted by signal %d", number);
+            return 128 + number;
+        }
     }
     int status[2], go[2];
     if (pipe2(status, O_CLOEXEC) != 0) {
@@ -344,7 +359,7 @@ int run_measured(const struct run_config *config, const struct cgroup *cgroup, s
     if (pid == 0) {
         close(status[0]);
         close(go[1]);
-        child(config, cgroup, status[1], go[0], &old);
+        child(config, cgroup, status[1], go[0]);
     }
     close(status[1]);
     close(go[0]);

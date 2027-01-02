@@ -1,7 +1,7 @@
 set positional-arguments
 
 cc := "gcc-14"
-sources := "src/cli/cli.c src/run/run.c src/run/privileges.c src/energy/energy.c src/cgroup/cgroup.c src/hw/hw.c src/hw/perf.c src/output/output.c src/util/util.c"
+sources := "src/cli/cli.c src/run/run.c src/run/privileges.c src/run/lock.c src/energy/energy.c src/cgroup/cgroup.c src/hw/hw.c src/hw/perf.c src/output/output.c src/util/util.c"
 cflags := "-std=c17 -D_GNU_SOURCE -O2 -g -Wall -Wextra -Werror -Wshadow -Wconversion -Wsign-conversion -Wformat=2 -Wstrict-prototypes -Wmissing-prototypes -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full"
 release := "-fPIE -static-pie -Wl,-z,relro,-z,now,-z,noexecstack"
 # Test builds may redirect the kernel paths. They are never installed.

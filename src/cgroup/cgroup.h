@@ -29,9 +29,10 @@ struct cgroup {
 /*
  * Create an isolated, limited cgroup and start a janitor process that keeps the privileges only to remove
  * it again, even if rapl dies. cpu >= 0 restricts the cgroup to that CPU (cpuset).
+ * The janitor keeps the lock descriptor until the cgroup is gone.
  * Everything needed later is opened here, so it keeps working after the privileges are dropped.
  */
-bool cgroup_create(struct cgroup *cgroup, int cpu, uint64_t timeout_ns);
+bool cgroup_create(struct cgroup *cgroup, int cpu, uint64_t timeout_ns, int lock);
 bool cgroup_populated(const struct cgroup *cgroup, bool *populated);
 bool cgroup_kill(const struct cgroup *cgroup);
 /* False, with a message, if the run reached one of its limits. */

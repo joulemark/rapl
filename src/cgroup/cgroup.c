@@ -40,6 +40,7 @@ struct janitor {
     int ready; /* tells rapl that the janitor is in place */
     int parent;
     int home; /* the cgroup the janitor moves to */
+    int lock; /* held until the run cgroup is gone */
     pid_t rapl;
     uint64_t deadline_ns;
     char name[32];
@@ -85,8 +86,10 @@ static _Noreturn void janitor(const struct janitor *setup) {
     int parent = fcntl(setup->parent, F_DUPFD, 16);
     int ready = fcntl(setup->ready, F_DUPFD, 16);
     int watched = rapl < 0 ? -1 : fcntl(rapl, F_DUPFD, 16);
+    int lock = fcntl(setup->lock, F_DUPFD, 16);
     if (null < 0 || dup2(null, 0) < 0 || dup2(null, 1) < 0 || dup2(pipe_read, 3) < 0 || dup2(parent, 4) < 0 ||
-        dup2(ready, 5) < 0 || dup2(watched, 6) < 0 || close_range(7, ~0U, 0) != 0) {
+        dup2(ready, 5) < 0 || dup2(watched, 6) < 0 || dup2(lock, 7) < 0 ||
+        close_range(8, ~0U, 0) != 0) {
         unlinkat(setup->parent, setup->name, AT_REMOVEDIR);
         _exit(1);
     }
@@ -234,7 +237,7 @@ static bool set_limits(int directory) {
     return true;
 }
 
-bool cgroup_create(struct cgroup *cgroup, int cpu, uint64_t timeout_ns) {
+bool cgroup_create(struct cgroup *cgroup, int cpu, uint64_t timeout_ns, int lock) {
     const char *base = "/sys/fs/cgroup";
     if (test_setting("RAPL_TEST_CGROUP") != NULL) {
         base = test_setting("RAPL_TEST_CGROUP");
@@ -248,7 +251,7 @@ bool cgroup_create(struct cgroup *cgroup, int cpu, uint64_t timeout_ns) {
         !parse_u64(test_setting("RAPL_TEST_JANITOR_GRACE_MS"), &grace_ms)) {
         return false;
     }
-    struct janitor setup = {.rapl = getpid()};
+    struct janitor setup = {.rapl = getpid(), .lock = lock};
     if (!monotonic_ns(&setup.deadline_ns)) {
         return false;
     }

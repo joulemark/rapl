@@ -275,6 +275,8 @@ static int measure(const struct run_config *config, struct sampler *sampler, con
             return EXIT_RAPL;
         }
     }
+    /* Also explains a command that was killed because of a limit. */
+    bool within_limits = cgroup_within_limits(cgroup);
     if (WIFSIGNALED(exit_status)) {
         warn("the command was killed by signal %d", WTERMSIG(exit_status));
         return 128 + WTERMSIG(exit_status);
@@ -285,7 +287,7 @@ static int measure(const struct run_config *config, struct sampler *sampler, con
     }
 
     bool populated;
-    if (!wait_empty(cgroup, 100, &populated)) {
+    if (!within_limits || !wait_empty(cgroup, 100, &populated)) {
         return EXIT_RAPL;
     }
     if (populated) {

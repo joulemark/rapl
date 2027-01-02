@@ -77,7 +77,7 @@ static int measure(const struct options *options, const struct identity *identit
     }
     /* Everything that needs root is opened first. */
     if (!energy_open(&energy) || !machine_read(&machine) || !sensors_open(&sensors, cpu) ||
-        !cgroup_create(&cgroup, cpu)) {
+        !cgroup_create(&cgroup, cpu, options->run.timeout_ns)) {
         return EXIT_RAPL;
     }
     if (!perf_open(&perf, cgroup.directory) || !privileges_drop(identity)) {
